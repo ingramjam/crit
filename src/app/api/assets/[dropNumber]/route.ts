@@ -4,15 +4,12 @@ import JSZip from "jszip";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getReferences } from "@/lib/current-drop";
-import { isLocalDevMode } from "@/lib/dev-mode";
 import { requireMemberSession } from "@/lib/session";
+import { createReferenceObjectKey, downloadPrivateObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ dropNumber: string }> }) {
-  if (!isLocalDevMode()) {
-    return NextResponse.json({ error: "Local reference storage is not configured in production." }, { status: 503 });
-  }
   try {
     const member = await requireMemberSession();
     const { dropNumber } = await params;
@@ -25,10 +22,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       const sourceName = reference.storageKey ? path.basename(reference.storageKey) : path.basename(reference.url);
       const extension = path.extname(sourceName).slice(1).toLowerCase();
       if (!["png", "jpg", "jpeg", "webp", "svg"].includes(extension)) throw new Error("Reference file type is invalid.");
-      const filePath = reference.storageKey
-        ? path.join(process.cwd(), ".local-uploads", "reference-assets", reference.storageKey)
-        : path.join(process.cwd(), "public", "references", sourceName);
-      const contents = await readFile(filePath);
+      const contents = reference.storageKey
+        ? await downloadPrivateObject(createReferenceObjectKey(reference.storageKey))
+        : await readFile(path.join(process.cwd(), "public", "references", sourceName));
       const safeLabel = reference.label.normalize("NFKD").replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || `REF_0${index + 1}`;
       zip.file(`REF_0${index + 1}_${safeLabel}.${extension}`, contents);
     }

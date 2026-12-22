@@ -1,14 +1,12 @@
 import { MemberStatus, Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { isLocalDevMode } from "@/lib/dev-mode";
 import { requireSameOrigin } from "@/lib/http";
 import { requireAdminSession } from "@/lib/session";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ memberNumber: string }> }) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
-  if (!isLocalDevMode()) return NextResponse.json({ error: "Admin control plane is not configured." }, { status: 503 });
   try {
     const actor = await requireAdminSession();
     const { memberNumber: rawNumber } = await params;

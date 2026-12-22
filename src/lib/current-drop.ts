@@ -76,9 +76,18 @@ export function getReferences(value: unknown, expectedDropNumber?: number): Refe
         typeof ref.label !== "string" || typeof ref.attribution !== "string") {
       throw new Error("Drop reference is invalid.");
     }
-    if (ref.storageKey !== undefined && (typeof ref.storageKey !== "string" ||
-        !/^\d{1,4}\/[\da-f-]{36}\.(png|jpe?g|webp)$/i.test(ref.storageKey) ||
-        (expectedDropNumber !== undefined && !ref.storageKey.startsWith(`${expectedDropNumber}/`)))) {
+    const validLegacyKey = typeof ref.storageKey === "string" &&
+      /^\d{1,4}\/[\da-f-]{36}\.(png|jpe?g|webp)$/i.test(ref.storageKey);
+    const validSlotKey = typeof ref.storageKey === "string" &&
+      /^\d{1,4}\/[0-2]\/[\da-f-]{36}\.(png|jpe?g|webp)$/i.test(ref.storageKey);
+    const expectedKey = typeof ref.storageKey === "string" &&
+      ref.storageKey.startsWith(`${expectedDropNumber}/${index}/`);
+    const expectedLegacyKey = typeof ref.storageKey === "string" &&
+      ref.storageKey.startsWith(`${expectedDropNumber}/`) &&
+      !new RegExp(`^${expectedDropNumber}/[0-2]/`).test(ref.storageKey);
+    if (ref.storageKey !== undefined &&
+        (typeof ref.storageKey !== "string" || (!validLegacyKey && !validSlotKey) ||
+          (expectedDropNumber !== undefined && !expectedKey && !expectedLegacyKey))) {
       throw new Error("Drop reference storage key is invalid.");
     }
     return {

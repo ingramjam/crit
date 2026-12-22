@@ -24,7 +24,6 @@ function template(dropNumber: number, title: string) {
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
-  if (!isLocalDevMode()) return NextResponse.json({ error: "Dispatch is not configured in production." }, { status: 503 });
   try {
     const actor = await requireAdminSession(["OWNER", "CURATOR"]);
     const input: unknown = await request.json().catch(() => null);
@@ -79,8 +78,10 @@ export async function POST(request: NextRequest) {
         sent += 1;
       }
       mode = "sent";
-    } else {
+    } else if (isLocalDevMode()) {
       console.info("CRIT dispatch preview:", { subject: message.subject, recipientCount: recipients.length, mode: body.mode });
+    } else {
+      return NextResponse.json({ error: "Set RESEND_API_KEY and EMAIL_FROM before using live dispatch." }, { status: 503 });
     }
 
     await db.auditLog.create({

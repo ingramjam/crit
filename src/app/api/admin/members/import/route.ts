@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MemberStatus, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { isLocalDevMode } from "@/lib/dev-mode";
 import { parseCsv, validEmail } from "@/lib/csv";
 import { requireSameOrigin } from "@/lib/http";
 import { requireAdminSession } from "@/lib/session";
@@ -100,7 +99,6 @@ async function classifyImport(tx: Prisma.TransactionClient, rows: ImportRow[]): 
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
-  if (!isLocalDevMode()) return NextResponse.json({ error: "Admin control plane is not configured." }, { status: 503 });
   try {
     const actor = await requireAdminSession(["OWNER", "CURATOR"]);
     const input: unknown = await request.json().catch(() => null);
@@ -149,7 +147,6 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  if (!isLocalDevMode()) return NextResponse.json({ error: "Admin control plane is not configured." }, { status: 503 });
   try {
     await requireAdminSession(["OWNER", "CURATOR"]);
     const status = request.nextUrl.searchParams.get("status");

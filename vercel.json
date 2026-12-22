@@ -1,0 +1,3 @@
+{
+  "buildCommand": "prisma generate --schema prisma/postgres/schema.prisma && prisma migrate deploy --schema prisma/postgres/schema.prisma && tsx scripts/bootstrap-staging.ts && next build --turbopack"
+}

@@ -1,8 +1,8 @@
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireMemberSession } from "@/lib/session";
+import { downloadPrivateObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 const CONTENT_TYPES: Record<string, string> = {
@@ -28,11 +28,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       return new NextResponse(null, { status: 404 });
     }
     const name = path.basename(entry.fileUrl);
-    if (!new RegExp(`^${id.replaceAll("-", "\\-")}\\.(png|jpe?g|webp|pdf|zip)$`, "i").test(name)) {
+    const extension = path.extname(name).slice(1).toLowerCase();
+    const expectedKey = `artwork/${entry.dropId}/${entry.memberId}/${id}.${extension}`;
+    if (!/^(png|jpg|jpeg|webp|pdf|zip)$/.test(extension) ||
+        (entry.fileUrl !== expectedKey && entry.fileUrl !== `${id}.${extension}`)) {
       return new NextResponse(null, { status: 404 });
     }
-    const extension = path.extname(name).slice(1).toLowerCase();
-    const bytes = await readFile(path.join(process.cwd(), ".local-uploads", name));
+    const bytes = await downloadPrivateObject(entry.fileUrl);
     return new NextResponse(bytes, {
       headers: {
         "Content-Type": CONTENT_TYPES[extension],

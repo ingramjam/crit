@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { FormEvent, useState } from "react";
+import { getSupabaseBrowserStorage } from "@/lib/supabase-browser";
 
 type Ref = { url: string; label: string; attribution: string; storageKey?: string };
 type Drop = {
@@ -129,18 +130,42 @@ export function AdminDrops({
 
   async function uploadReference(index: number, file: File | undefined) {
     if (!selectedNumber || !file) return;
-    const form = new FormData();
-    form.set("file", file);
-    form.set("label", refs[index].label);
-    form.set("attribution", refs[index].attribution);
-    const response = await fetch(`/api/admin/drops/${selectedNumber}/refs/${index}`, { method: "POST", body: form });
-    const result = await response.json() as { reference?: Ref; error?: string };
-    if (!response.ok || !result.reference) {
-      setError(result.error ?? "Reference upload failed.");
-      return;
+    try {
+      let response: Response;
+      if (process.env.NEXT_PUBLIC_DEV_MODE === "true") {
+        const form = new FormData();
+        form.set("file", file);
+        form.set("label", refs[index].label);
+        form.set("attribution", refs[index].attribution);
+        response = await fetch(`/api/admin/drops/${selectedNumber}/refs/${index}`, { method: "POST", body: form });
+      } else {
+        const intentResponse = await fetch(`/api/admin/drops/${selectedNumber}/refs/${index}/upload-url`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fileName: file.name, contentType: file.type, size: file.size }),
+        });
+        const intent = await intentResponse.json() as { path?: string; token?: string; error?: string };
+        if (!intentResponse.ok || !intent.path || !intent.token) {
+          throw new Error(intent.error ?? "Reference upload could not be authorized.");
+        }
+        const { error: storageError } = await getSupabaseBrowserStorage().uploadToSignedUrl(intent.path, intent.token, file, {
+          contentType: file.type,
+          upsert: false,
+        });
+        if (storageError) throw storageError;
+        response = await fetch(`/api/admin/drops/${selectedNumber}/refs/${index}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: intent.path, label: refs[index].label, attribution: refs[index].attribution }),
+        });
+      }
+      const result = await response.json() as { reference?: Ref; error?: string };
+      if (!response.ok || !result.reference) throw new Error(result.error ?? "Reference upload failed.");
+      setRefs((current) => current.map((reference, slot) => slot === index ? result.reference! : reference));
+      setMessage(`REFERENCE 0${index + 1} STORED PRIVATELY.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Reference upload failed.");
     }
-    setRefs((current) => current.map((reference, slot) => slot === index ? result.reference! : reference));
-    setMessage(`REFERENCE 0${index + 1} STORED PRIVATELY.`);
   }
 
   async function dispatch(mode: "test" | "dispatch") {

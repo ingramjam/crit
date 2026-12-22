@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Download, UploadCloud } from "lucide-react";
 import { ReferenceCard, ReferenceGallery } from "@/components/reference-gallery";
 import { useVaultAudio } from "@/components/vault-frame";
+import { getSupabaseBrowserStorage } from "@/lib/supabase-browser";
 
 const TAGS = ["Literal", "Abstract", "Collage", "Typography", "3D", "Print"];
 
@@ -84,11 +85,45 @@ export function LiveSprint({
     setBusy(true);
     setError("");
     try {
-      const form = new FormData();
-      form.set("file", file);
-      form.set("referenceNote", note.trim());
-      tags.forEach((tag) => form.append("tags", tag));
-      const response = await fetch("/api/sprint/upload", { method: "POST", body: form });
+      let response: Response;
+      if (process.env.NEXT_PUBLIC_DEV_MODE === "true") {
+        const form = new FormData();
+        form.set("file", file);
+        form.set("referenceNote", note.trim());
+        tags.forEach((tag) => form.append("tags", tag));
+        response = await fetch("/api/sprint/upload", { method: "POST", body: form });
+      } else {
+        const intentResponse = await fetch("/api/sprint/upload-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fileName: file.name,
+            contentType: file.type,
+            size: file.size,
+            referenceNote: note.trim(),
+            tags,
+          }),
+        });
+        const intent = await intentResponse.json() as { submissionId?: string; extension?: string; path?: string; token?: string; error?: string };
+        if (!intentResponse.ok || !intent.submissionId || !intent.extension || !intent.path || !intent.token) {
+          throw new Error(intent.error ?? "Upload could not be authorized.");
+        }
+        const { error: storageError } = await getSupabaseBrowserStorage().uploadToSignedUrl(intent.path, intent.token, file, {
+          contentType: file.type,
+          upsert: false,
+        });
+        if (storageError) throw storageError;
+        response = await fetch("/api/sprint/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            submissionId: intent.submissionId,
+            extension: intent.extension,
+            referenceNote: note.trim(),
+            tags,
+          }),
+        });
+      }
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? "Submission failed.");
       setSubmitted(true);

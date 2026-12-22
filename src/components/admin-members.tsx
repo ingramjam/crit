@@ -26,7 +26,7 @@ export function AdminMembers({ initialMembers, initialSuppressions }: { initialM
   const [inviteEmails, setInviteEmails] = useState("");
   const [inviteTags, setInviteTags] = useState("Founders");
   const [inviteExpiry, setInviteExpiry] = useState(localDate(14));
-  const [issued, setIssued] = useState<Array<{ memberNumber: number; email: string; token: string }>>([]);
+  const [issued, setIssued] = useState<Array<{ memberNumber: number; email: string; token: string; passphrase?: string }>>([]);
 
   async function importMembers(mode: "dry-run" | "commit") {
     setError("");
@@ -152,7 +152,7 @@ export function AdminMembers({ initialMembers, initialSuppressions }: { initialM
 
       <section className="grid gap-6 lg:grid-cols-2">
         <form onSubmit={createInvites} className="panel space-y-4 p-5 sm:p-7">
-          <div><p className="mono muted text-[10px] tracking-wider">PASSPHRASE OPS</p><h2 className="mt-2 text-xl font-bold">Issue single-use invites.</h2></div>
+          <div><p className="mono muted text-[10px] tracking-wider">PASSPHRASE OPS</p><h2 className="mt-2 text-xl font-bold">Issue member access.</h2><p className="muted mt-2 text-xs">Live invites include a one-time link and a reusable passphrase. Copy credentials now.</p></div>
           <label className="mono block text-[10px]">EMAILS
             <textarea required value={inviteEmails} onChange={(event) => setInviteEmails(event.target.value)} className="field mt-2 min-h-24 font-mono text-xs" placeholder="one@example.test&#10;two@example.test" />
           </label>
@@ -163,7 +163,7 @@ export function AdminMembers({ initialMembers, initialSuppressions }: { initialM
             <input type="datetime-local" value={inviteExpiry} onChange={(event) => setInviteExpiry(event.target.value)} className="field mt-2 text-xs" required />
           </label>
           <button className="accent-button mono w-full px-3 py-3 text-[10px]">GENERATE ONE-TIME INVITES</button>
-          {issued.length > 0 && <div className="border border-amber-500/50 p-3"><p className="mono text-[10px] text-amber-300">COPY NOW // TOKENS ARE SHOWN ONCE</p>{issued.map((invite) => <p key={invite.email} className="mono mt-2 break-all text-xs">#{String(invite.memberNumber).padStart(3, "0")} {invite.email}<br /><a className="underline" href={`/invite/${invite.token}`}>/invite/{invite.token}</a></p>)}</div>}
+          {issued.length > 0 && <div className="border border-amber-500/50 p-3"><p className="mono text-[10px] text-amber-300">COPY NOW // CREDENTIALS ARE SHOWN ONCE</p>{issued.map((invite) => <p key={invite.email} className="mono mt-2 break-all text-xs">#{String(invite.memberNumber).padStart(3, "0")} {invite.email}<br /><a className="underline" href={`/invite/${invite.token}`}>/invite/{invite.token}</a>{invite.passphrase && <><br />PASSPHRASE // {invite.passphrase}</>}</p>)}</div>}
         </form>
 
         <form onSubmit={addSuppression} className="panel space-y-4 p-5 sm:p-7">

@@ -38,19 +38,20 @@ enum SkinTheme {
 }
 
 model Member {
-  memberNumber Int           @id @default(autoincrement()) @map("member_number")
-  id           String        @unique @default(uuid())
-  email        String        @unique
-  name         String?
-  status       MemberStatus  @default(INVITED)
-  cohortTags   Json          @default("[]") @map("cohort_tags")
-  role         Role          @default(MEMBER)
-  createdAt    DateTime      @default(now()) @map("created_at")
-  invites      Invite[]
-  sessions     SprintSession[]
-  submissions  Submission[]
-  votes        Vote[]
-  auditLogs    AuditLog[]
+  memberNumber   Int             @id @default(autoincrement()) @map("member_number")
+  id             String          @unique @default(uuid())
+  email          String          @unique
+  passphraseHash String?         @unique @map("passphrase_hash")
+  name           String?
+  status         MemberStatus    @default(INVITED)
+  cohortTags     Json            @default("[]") @map("cohort_tags")
+  role           Role            @default(MEMBER)
+  createdAt      DateTime        @default(now()) @map("created_at")
+  invites        Invite[]
+  sessions       SprintSession[]
+  submissions    Submission[]
+  votes          Vote[]
+  auditLogs      AuditLog[]
 
   @@map("members")
 }

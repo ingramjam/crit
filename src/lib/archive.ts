@@ -1,10 +1,10 @@
 import "server-only";
-import { unlink } from "node:fs/promises";
-import path from "node:path";
 import { db } from "@/lib/db";
+import { isLocalDevMode } from "@/lib/dev-mode";
+import { removePrivateObject } from "@/lib/storage";
 
 export async function finalizeDrop(dropId: string, now = new Date()) {
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const drop = await tx.drop.findUnique({ where: { id: dropId } });
     if (!drop) throw new Error("DROP_NOT_FOUND");
     if (drop.revealAt > now) throw new Error("REVEAL_NOT_OPEN");
@@ -34,19 +34,18 @@ export async function finalizeDrop(dropId: string, now = new Date()) {
       data: { status: "ARCHIVED", winningEntryId: winnerId },
     });
 
+    let filesToPurge: string[] = [];
     if (drop.purgeNonWinners) {
       const nonWinners = await tx.submission.findMany({
         where: winnerId ? { dropId, id: { not: winnerId } } : { dropId },
         select: { fileUrl: true },
       });
-      for (const { fileUrl } of nonWinners) {
-        if (!/^[\da-f-]{36}\.(png|jpe?g|webp|pdf|zip)$/i.test(fileUrl)) {
+      filesToPurge = nonWinners.map(({ fileUrl }) => fileUrl);
+      for (const fileUrl of filesToPurge) {
+        const validKey = /^artwork\/[\da-f-]{36}\/[\da-f-]{36}\/[\da-f-]{36}\.(png|jpe?g|webp|pdf|zip)$/i.test(fileUrl);
+        const legacyLocalKey = isLocalDevMode() && /^[\da-f-]{36}\.(png|jpe?g|webp|pdf|zip)$/i.test(fileUrl);
+        if (!validKey && !legacyLocalKey) {
           throw new Error("Stored artwork path is invalid.");
-        }
-        try {
-          await unlink(path.join(process.cwd(), ".local-uploads", path.basename(fileUrl)));
-        } catch (error) {
-          if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error;
         }
       }
       if (winnerId) {
@@ -57,6 +56,8 @@ export async function finalizeDrop(dropId: string, now = new Date()) {
         await tx.submission.deleteMany({ where: { dropId } });
       }
     }
-    return winnerId;
+    return { winnerId, filesToPurge };
   });
+  for (const fileUrl of result.filesToPurge) await removePrivateObject(fileUrl);
+  return result.winnerId;
 }

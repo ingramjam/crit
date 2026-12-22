@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isLocalDevMode } from "@/lib/dev-mode";
+import { hashPassphrase } from "@/lib/credentials";
 import { validEmail } from "@/lib/csv";
 import { requireSameOrigin } from "@/lib/http";
 import { requireAdminSession } from "@/lib/session";
@@ -10,7 +11,6 @@ import { requireAdminSession } from "@/lib/session";
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
-  if (!isLocalDevMode()) return NextResponse.json({ error: "Admin control plane is not configured." }, { status: 503 });
   try {
     const actor = await requireAdminSession(["OWNER", "CURATOR"]);
     const input: unknown = await request.json().catch(() => null);
@@ -33,19 +33,43 @@ export async function POST(request: NextRequest) {
     const result = await db.$transaction(async (tx) => {
       const [suppressed, existing] = await Promise.all([
         tx.suppression.findMany({ where: { email: { in: emails } }, select: { email: true } }),
-        tx.member.findMany({ where: { email: { in: emails } }, select: { email: true } }),
+        tx.member.findMany({
+          where: { email: { in: emails } },
+          select: { email: true, memberNumber: true, status: true, passphraseHash: true },
+        }),
       ]);
-      if (suppressed.length || existing.length) throw new Error("INVITE_ADDRESS_CONFLICT");
+      if (suppressed.length || existing.some((member) => !["INVITED", "WAITLISTED"].includes(member.status))) {
+        throw new Error("INVITE_ADDRESS_CONFLICT");
+      }
       const issued = [];
       for (const email of emails) {
         const token = randomBytes(24).toString("base64url");
         const tokenHash = createHash("sha256").update(token).digest("hex");
-        const member = await tx.member.create({
-          data: { email, status: "INVITED", cohortTags },
-          select: { memberNumber: true },
-        });
+        const existingMember = existing.find((candidate) => candidate.email === email);
+        const passphrase = !isLocalDevMode() && !existingMember?.passphraseHash
+          ? randomBytes(24).toString("base64url")
+          : null;
+        const member = existingMember
+          ? await tx.member.update({
+              where: { memberNumber: existingMember.memberNumber },
+              data: {
+                status: "INVITED",
+                ...(existingMember.status === "WAITLISTED" ? { cohortTags } : {}),
+                ...(passphrase ? { passphraseHash: hashPassphrase(passphrase) } : {}),
+              },
+              select: { memberNumber: true },
+            })
+          : await tx.member.create({
+              data: {
+                email,
+                status: "INVITED",
+                cohortTags,
+                ...(passphrase ? { passphraseHash: hashPassphrase(passphrase) } : {}),
+              },
+              select: { memberNumber: true },
+            });
         await tx.invite.create({ data: { tokenHash, member: { connect: { memberNumber: member.memberNumber } }, maxUses: 1, expiresAt } });
-        issued.push({ memberNumber: member.memberNumber, email, token });
+        issued.push({ memberNumber: member.memberNumber, email, token, ...(passphrase ? { passphrase } : {}) });
       }
       await tx.auditLog.create({
         data: {

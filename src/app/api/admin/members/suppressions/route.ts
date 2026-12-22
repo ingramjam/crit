@@ -1,7 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { isLocalDevMode } from "@/lib/dev-mode";
 import { requireSameOrigin } from "@/lib/http";
 import { validEmail } from "@/lib/csv";
 import { requireAdminSession } from "@/lib/session";
@@ -9,7 +8,6 @@ import { requireAdminSession } from "@/lib/session";
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
-  if (!isLocalDevMode()) return NextResponse.json({ error: "Admin control plane is not configured." }, { status: 503 });
   try {
     const actor = await requireAdminSession(["OWNER"]);
     const input: unknown = await request.json().catch(() => null);

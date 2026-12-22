@@ -2,14 +2,12 @@ import { DropStatus, Prisma, SkinTheme } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getReferences } from "@/lib/current-drop";
-import { isLocalDevMode } from "@/lib/dev-mode";
 import { requireSameOrigin } from "@/lib/http";
 import { requireAdminSession } from "@/lib/session";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ dropNumber: string }> }) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
-  if (!isLocalDevMode()) return NextResponse.json({ error: "Admin control plane is not configured." }, { status: 503 });
   try {
     const actor = await requireAdminSession(["OWNER", "CURATOR"]);
     const { dropNumber: rawNumber } = await params;

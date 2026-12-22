@@ -2,7 +2,6 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
-import { isLocalDevMode } from "@/lib/dev-mode";
 
 const COOKIE_NAME = "crit_vault_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
@@ -18,7 +17,6 @@ function signature(payload: string) {
 }
 
 export async function createMemberSession(memberId: string) {
-  if (!isLocalDevMode()) throw new Error("Local access sessions are disabled outside development.");
   const payload = Buffer.from(JSON.stringify({ memberId, expiresAt: Date.now() + SESSION_MAX_AGE_SECONDS * 1000 })).toString("base64url");
   const jar = await cookies();
   jar.set(COOKIE_NAME, `${payload}.${signature(payload)}`, {
@@ -36,7 +34,6 @@ export async function clearMemberSession() {
 }
 
 export async function getMemberSession() {
-  if (!isLocalDevMode()) return null;
   const token = (await cookies()).get(COOKIE_NAME)?.value;
   if (!token) return null;
   const [payload, providedSignature, ...extra] = token.split(".");

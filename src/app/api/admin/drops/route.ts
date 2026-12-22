@@ -2,7 +2,6 @@ import { DropStatus, Prisma, SkinTheme } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getReferences } from "@/lib/current-drop";
-import { isLocalDevMode } from "@/lib/dev-mode";
 import { requireSameOrigin } from "@/lib/http";
 import { requireAdminSession } from "@/lib/session";
 
@@ -54,7 +53,6 @@ function statusForSchedule(drop: DropInput, now = new Date()): DropStatus {
 }
 
 export async function GET() {
-  if (!isLocalDevMode()) return NextResponse.json({ error: "Admin control plane is not configured." }, { status: 503 });
   try {
     await requireAdminSession();
     const drops = await db.drop.findMany({
@@ -73,7 +71,6 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const originError = requireSameOrigin(request);
   if (originError) return originError;
-  if (!isLocalDevMode()) return NextResponse.json({ error: "Admin control plane is not configured." }, { status: 503 });
   try {
     const actor = await requireAdminSession(["OWNER", "CURATOR"]);
     const input: unknown = await request.json().catch(() => null);

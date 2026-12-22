@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { isLocalDevMode } from "@/lib/dev-mode";
 import { requireAdminSession } from "@/lib/session";
 
 export async function GET() {
-  if (!isLocalDevMode()) return NextResponse.json({ error: "Admin control plane is not configured." }, { status: 503 });
   try {
     await requireAdminSession();
     const logs = await db.auditLog.findMany({

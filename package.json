@@ -9,12 +9,14 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "tsx --env-file=.env prisma/seed.ts"
+    "db:seed": "tsx --env-file=.env prisma/seed.ts",
+    "db:deploy:staging": "prisma generate --schema prisma/postgres/schema.prisma && prisma migrate deploy --schema prisma/postgres/schema.prisma && tsx scripts/bootstrap-staging.ts"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.2.5",
     "@fontsource/space-grotesk": "^5.2.5",
     "@prisma/client": "6.19.0",
+    "@supabase/supabase-js": "^2.121.0",
     "jszip": "^3.10.2",
     "lucide-react": "^0.468.0",
     "next": "15.5.31",

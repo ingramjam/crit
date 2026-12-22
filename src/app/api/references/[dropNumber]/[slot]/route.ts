@@ -1,9 +1,9 @@
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getReferences } from "@/lib/current-drop";
 import { requireMemberSession } from "@/lib/session";
+import { createReferenceObjectKey, downloadPrivateObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 const TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
@@ -17,11 +17,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     if (!drop || (member.role === "MEMBER" && drop.openAt > new Date())) return new NextResponse(null, { status: 404 });
     const reference = getReferences(drop.refImages, drop.dropNumber)[Number(rawSlot)];
     if (!reference.storageKey) return new NextResponse(null, { status: 404 });
-    const filename = path.basename(reference.storageKey);
+    const filename = reference.storageKey.split("/").pop() ?? "";
     const extension = path.extname(filename).slice(1).toLowerCase();
     if (!TYPES[extension]) return new NextResponse(null, { status: 404 });
-    const filePath = path.join(process.cwd(), ".local-uploads", "reference-assets", reference.storageKey);
-    const bytes = await readFile(filePath);
+    const bytes = await downloadPrivateObject(createReferenceObjectKey(reference.storageKey));
     return new NextResponse(new Uint8Array(bytes), {
       headers: {
         "Content-Type": TYPES[extension],

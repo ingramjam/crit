@@ -63,19 +63,84 @@ and the local admin plane are disabled outside `NODE_ENV=development` with
 `NEXT_PUBLIC_DEV_MODE=true`. These settings are development guards, not a
 production security boundary.
 
-## Production status
+## Private staging deployment (Vercel + Supabase)
 
-This is **not production-ready** and is not configured for deployment. The
-runtime currently uses SQLite and private local-disk storage. Supabase Auth,
-Neon/PostgreSQL runtime wiring, Supabase Storage policies, production session
-management, scheduled jobs, and a production email domain are not connected.
-`db/postgres/migrations/` is a PostgreSQL schema migration starting point, not
-a tested live migration or deployment configuration.
+The repository is wired for a **private staging preview**, not a public,
+production launch. Hosted previews use PostgreSQL, private Supabase Storage,
+signed direct uploads, and HMAC-hashed member passphrases. Keep staging
+credentials and data separate from any production project. Supabase Auth is
+not used; access remains invite/passphrase based.
 
-Before deploying, design and test a production storage/database adapter, wire
-real RBAC-backed authentication, run migrations against a disposable
-PostgreSQL database, configure private object storage and retention, set
-separate production secrets, and resolve free-tier quotas and operational
-limits with the selected providers. A locally confirmed free tier is not
-guaranteed. The current dependency audit also reports transitive advisories;
-re-audit and resolve them before deployment.
+### 1. Create a staging Supabase project
+
+Create a new Supabase project for staging. In **Project Settings → API**, copy
+the project URL, anon key, and service-role key. The service-role key is a
+server secret; never add it to client code or commit it. The deployment build
+creates the private `crit-vault-assets` bucket and enforces the 25 MB file
+limit and supported content types.
+
+In the project’s database connection settings, copy:
+
+- The **transaction pooler** connection string for `DATABASE_URL` (normally
+  port `6543`; include `pgbouncer=true` if the dashboard’s connection string
+  does not already include it).
+- A **session pooler** connection string on port `5432` for `DIRECT_URL`.
+  This is used by Prisma migrations during Vercel builds. Use the dashboard’s
+  connection strings rather than constructing one manually.
+
+### 2. Connect Vercel to GitHub
+
+Import `ingramjam/crit` as a Vercel project and select the
+`agents/lets-build-it` branch for the preview you want to test. The checked-in
+`vercel.json` runs PostgreSQL client generation, migrations, staging
+bootstrap, and the Next.js build. Restrict preview deployments with Vercel
+Deployment Protection so only invited testers can open the demo.
+
+Add these **Preview** environment variables in Vercel. Use the same values for
+all preview deployments that share this staging database:
+
+| Variable | Value |
+| --- | --- |
+| `NEXT_PUBLIC_DEV_MODE` | `false` |
+| `DATABASE_URL` | Supabase transaction pooler URL |
+| `DIRECT_URL` | Supabase session pooler URL |
+| `SESSION_SECRET` | New random secret of at least 32 characters |
+| `PASSPHRASE_PEPPER` | Separate new random secret of at least 32 characters |
+| `SUPABASE_URL` | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_URL` | The same Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role key |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key |
+| `BOOTSTRAP_ADMIN_EMAIL` | Email address for the initial owner |
+| `BOOTSTRAP_ADMIN_PASSPHRASE` | Initial owner passphrase, at least 24 characters |
+
+Generate secret values locally (do not paste secrets into chat or commit
+them):
+
+```sh
+openssl rand -base64 48
+```
+
+Set `RESEND_API_KEY`, `EMAIL_FROM`, and `ADMIN_TEST_EMAIL` only if you want to
+test email dispatch. Without Resend configuration, hosted dispatch returns a
+clear `503` and sends no mail. The bootstrap passphrase is used only when the
+database has no owner; subsequent builds do not change it. If the bootstrap
+must be repeated from scratch, use a fresh staging database.
+
+### 3. Deploy and test
+
+Save the Preview variables, then push a commit to the selected branch. Vercel
+builds the preview and runs the migrations/bootstrap. After the deployment
+is ready, use the bootstrap owner email and passphrase at the access gate.
+Create member invites in `/admin/members`; share each generated invite token
+and passphrase through a private channel. Uploaded reference images and
+artwork are stored in the private Supabase bucket; application routes enforce
+member/admin sessions before serving them.
+
+Local development remains SQLite-backed and unchanged. Run
+`npm run db:deploy:staging` only against a staging Supabase database with the
+required environment variables set; do not run it against production without
+a reviewed migration and backup plan.
+
+This staging setup still needs operational hardening before a public launch:
+monitoring, backups/retention, rate limiting, production email-domain setup,
+and review of dependency advisories and provider limits.
