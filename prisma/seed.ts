@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { createHash } from "node:crypto";
 
 if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_DEV_MODE !== "true") {
   throw new Error("Seeding is only available in local development mode.");
@@ -12,20 +13,30 @@ const refs = [
 ];
 
 async function main() {
-  const members = await Promise.all(
-    Array.from({ length: 6 }, (_, index) =>
-      db.member.upsert({
-        where: { email: index === 0 ? "owner@example.test" : `member${index}@example.test` },
-        update: {},
-        create: {
-          email: index === 0 ? "owner@example.test" : `member${index}@example.test`,
-          role: index === 0 ? "OWNER" : "MEMBER",
-          status: "ACTIVE",
-          cohortTags: ["Founders"],
-        },
-      }),
-    ),
-  );
+  const members = [];
+  for (let index = 0; index < 6; index += 1) {
+    members.push(await db.member.upsert({
+      where: { email: index === 0 ? "owner@example.test" : `member${index}@example.test` },
+      update: {},
+      create: {
+        email: index === 0 ? "owner@example.test" : `member${index}@example.test`,
+        role: index === 0 ? "OWNER" : "MEMBER",
+        status: "ACTIVE",
+        cohortTags: ["Founders"],
+      },
+    }));
+  }
+  const demoTokenHash = createHash("sha256").update("DEMO-INVITE-002").digest("hex");
+  await db.invite.upsert({
+    where: { tokenHash: demoTokenHash },
+    update: {},
+    create: {
+      tokenHash: demoTokenHash,
+      memberId: members[1].id,
+      maxUses: 1,
+      expiresAt: new Date(Date.now() + 30 * 86_400_000),
+    },
+  });
   const now = Date.now();
   await db.drop.upsert({
     where: { dropNumber: 1 },

@@ -87,6 +87,7 @@ model Drop {
   votingOpenAt     DateTime        @map("voting_open_at")
   revealAt         DateTime        @map("reveal_at")
   purgeNonWinners  Boolean         @default(false) @map("purge_non_winners")
+  lockoutPaused    Boolean         @default(false) @map("lockout_paused")
   winningEntryId   String?         @unique @map("winning_entry_id")
   winningEntry     Submission?     @relation("WinningEntry", fields: [winningEntryId], references: [id], onDelete: Restrict)
   sessions         SprintSession[]
@@ -133,12 +134,14 @@ model Vote {
   dropId         String     @map("drop_id")
   voterMemberId  String     @map("voter_member_id")
   submissionId   String     @map("submission_id")
+  slot           Int        @default(0)
   createdAt      DateTime   @default(now()) @map("created_at")
   drop           Drop       @relation(fields: [dropId], references: [id], onDelete: Restrict)
   voter          Member     @relation(fields: [voterMemberId], references: [id], onDelete: Restrict)
   submission     Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
 
   @@unique([voterMemberId, submissionId])
+  @@unique([dropId, voterMemberId, slot])
   @@index([dropId])
   @@map("votes")
 }
